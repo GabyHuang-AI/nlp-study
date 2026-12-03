@@ -20,7 +20,8 @@ from data.extract_dataset import ExtractDataset
 
 
 #===================== 参数 ===================
-device = "mps" if torch.backends.mps.is_available() else "cpu"
+device = "cuda" if torch.cuda.is_available() else "cpu"
+print("device", device)
 BERT_DIR  = Path(__file__).resolve().parent
 WEEK7_DIR = BERT_DIR.parent
 model_id = "google-bert/bert-base-chinese"
@@ -33,10 +34,9 @@ class ExtractionModel(nn.Module):
         self.dropout = nn.Dropout(0.1)
         self.classifier = nn.Linear(n_dim, n_label)
 
-    def forward(self, x, attension_mask, y= None):
-        output = self.bert(x, attension_mask)
+    def forward(self, x, attention_mask, y= None):
+        output = self.bert(x, attention_mask)
         h = output.last_hidden_state
-        print(f"h shape : {h.shape}")
         output = self.dropout(h)
         return self.classifier(output)
 
@@ -135,7 +135,7 @@ def evaluate(model, loader, device, num_labels, id2label, ignore_index=-100, top
         attention_mask = item["attention_mask"].to(device)
         labels = item["labels"].to(device)
 
-        logits = model(input_ids=input_ids, attention_mask=attention_mask)
+        logits = model(input_ids, attention_mask=attention_mask)
         loss = F.cross_entropy(
             logits.view(-1, logits.size(-1)),
             labels.view(-1),
@@ -176,7 +176,7 @@ def main():
     tokenizer = AutoTokenizer.from_pretrained(model_id)
     train_dataset = ExtractDataset(f"{WEEK7_DIR}/data/train_extract.jsonl", tokenizer,
                                schema_path=f"{WEEK7_DIR}/data/event_schema.json", max_length=512)
-    dev_dataset = ExtractDataset(f"{WEEK7_DIR}/data/dev_extract_clean.jsonl", tokenizer,
+    dev_dataset = ExtractDataset(f"{WEEK7_DIR}/data/dev_extract.jsonl", tokenizer,
                              schema_path=f"{WEEK7_DIR}/data/event_schema.json", max_length=512,
                              return_index=True)
     train_loader = DataLoader(train_dataset, batch_size=4, shuffle=True, drop_last=True)
@@ -195,8 +195,7 @@ def main():
             x = item["input_ids"].to(device)
             y = item["labels"].to(device)
             attention_mask= item["attention_mask"].to(device)
-            y_pred = model(x, attension_mask=attention_mask)
-            print(f"y_pred shape: {y_pred.shape}, y shape: {y.shape}")
+            y_pred = model(x, attention_mask=attention_mask)
             loss = F.cross_entropy(y_pred.view(-1, y_pred.size(-1)), y.view(-1), ignore_index=-100)
             optimizer.zero_grad()
             loss.backward()
@@ -206,7 +205,10 @@ def main():
 
         # validation
         evaluate(model, dev_loader, device, num_labels, id2label)
-            
+
+    torch.save(model.state_dict(), str(BERT_DIR / "extraction_model.pt"))
+    print(f"模型已保存 -> {BERT_DIR / 'extraction_model.pt'}")
+
 
 if __name__ == "__main__":
     main()
