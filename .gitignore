@@ -1,7 +1,0 @@
-.vscode
-**/__pycache__/
-*.pt
-deepseek*_ckpt
-qwen*_ckpt
-deepseek_*_final
-qwen_*_final
